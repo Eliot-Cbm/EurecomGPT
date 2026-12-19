@@ -98,13 +98,32 @@ def _apply(transaction, session_ref, msg_ref, role: str, text: str, now: str) ->
     losing an update. Inside the transaction, Firestore notices the conflict and retries one of
     them, so the second reads 6 and writes 7.
     """
-    # TODO:
-    #   1. read the session snapshot via session_ref.get(transaction=transaction)
-    #   2. count = its "message_count" (0 if the field/doc is missing)
-    #   3. transaction.set(msg_ref, {"role": role, "text": text, "created_at": now})
-    #   4. transaction.update(session_ref, {"message_count": count + 1})
-    #   5. return msg_ref.id
-    raise NotImplementedError("Phase 5: implement _apply()")
+
+    # 1. Read the session document inside the transaction
+    snapshot = session_ref.get(transaction=transaction)
+
+    # 2. Get the current message count (0 if missing)
+    session_data = snapshot.to_dict() or {}
+    count = session_data.get("message_count", 0)
+
+    # 3. Write the new message
+    transaction.set(
+        msg_ref,
+        {
+            "role": role,
+            "text": text,
+            "created_at": now,
+        },
+    )
+
+    # 4. Increment the session counter
+    transaction.update(
+        session_ref,
+        {"message_count": count + 1},
+    )
+
+    # 5. Return the generated message ID
+    return msg_ref.id
 
 
 def run_in_transaction(db, func, *, rounds: int = 6):
